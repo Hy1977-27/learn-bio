@@ -292,6 +292,20 @@ button{font-family:inherit;touch-action:manipulation;cursor:pointer}
 .confirm-btns .btn{height:50px;font-size:16.5px}
 .about{text-align:center;font-size:13px;color:var(--ink3);line-height:1.8;margin-top:22px}
 
+.pack-card{margin-top:12px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:11px 14px 10px;box-shadow:0 2px 8px rgba(38,55,45,.04);cursor:pointer}
+.pack-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pack-title{font-size:14.5px;font-weight:800;color:var(--ink);line-height:1.4}
+.pack-count{font-size:12.5px;font-weight:700;color:var(--ink2);white-space:nowrap}
+.pack-bar{height:5px;border-radius:99px;background:#EFE7D9;overflow:hidden;margin:7px 0 5px}
+.pack-bar i{display:block;height:100%;border-radius:99px;background:var(--green);transition:width .25s}
+.pack-sub{font-size:12.5px;color:var(--ink2);line-height:1.45}
+.pack-card[data-state="done"]{background:var(--green-l);border-color:#CFE3D6;box-shadow:none}
+.pack-card[data-state="running"] .pack-bar i{background:var(--amber)}
+.pack-card[data-state="done"] .pack-title{color:var(--green-d)}
+.pack-card[data-state="done"] .pack-count{color:var(--green-d)}
+.set-card .pack-card{margin-top:0;box-shadow:none;cursor:default;background:var(--soft)}
+.set-card .pack-card[data-state="done"]{background:var(--green-l)}
+
 /* ---------- voice picker ---------- */
 .voice-list{display:flex;flex-direction:column;gap:8px}
 .voice-row{display:flex;align-items:center;gap:10px;background:var(--soft);border:1.5px solid var(--line);border-radius:16px;padding:10px 12px;cursor:pointer;-webkit-user-select:none;user-select:none}
@@ -341,7 +355,7 @@ button{font-family:inherit;touch-action:manipulation;cursor:pointer}
 </style>
 </head>
 <body>
-<div id="app"><div style="max-width:520px;margin:0 auto;padding:120px 24px;text-align:center;color:#5F6F66;font-size:16px;line-height:1.8">🌱 正在载入知识卡和晓晓朗读…<br><span style="font-size:13px;color:#8E9A92">第一次打开约 13MB，之后离线也能用</span></div></div>
+<div id="app"><div style="max-width:520px;margin:0 auto;padding:120px 24px;text-align:center;color:#5F6F66;font-size:16px;line-height:1.8">🌱 正在载入知识卡…<br><span style="font-size:13px;color:#8E9A92">首次打开后会自动在后台准备离线朗读包</span></div></div>
 <div id="toast" role="status"></div>
 <script>
 (function(){
@@ -349,10 +363,9 @@ button{font-family:inherit;touch-action:manipulation;cursor:pointer}
 var DATA = /*__DATA__*/;
 var QUIZ = /*__QUIZ__*/;
 var IMG = /*__IMAGES__*/;
-var AUDIO = /*__AUDIO__*/;
 var EXT_AUDIO = /*__EXT_AUDIO__*/;
 var VOICES = [
-  { id:'xiaoxiao', name:'晓晓', desc:'温柔女老师', note:'默认音色 · 离线可用' },
+  { id:'xiaoxiao', name:'晓晓', desc:'温柔女老师', note:'默认音色 · 离线包下完后离线可用' },
   { id:'xiaoyi', name:'晓伊', desc:'活泼少女', note:'首次使用需联网加载 · 之后可离线' },
   { id:'yunxi', name:'云希', desc:'阳光少年', note:'首次使用需联网加载 · 之后可离线' }
 ];
@@ -453,8 +466,93 @@ function allLearned(){ return LESSONS.every(lessonUnlocked); }
 function wrongIds(){ return Object.keys(state.wrong).filter(function(id){ return QQ[id]; }); }
 function wrongCount(){ return wrongIds().length; }
 
-/* ---------- audio (晓晓 embedded; 晓伊/云希 on-demand external; fallback to system TTS) ---------- */
-var audioEl = null, audioKey = null, audioUrlCache = {};
+/* ---------- offline pack (晓晓 79 段朗读 + 16 张插图 → Cache Storage) ---------- */
+var PACK_CACHE = 'bio8a-audio-v1';
+var PACK_URLS = (function(){
+  var seen = {}, urls = [];
+  Object.keys(IMG).forEach(function(k){ var u = IMG[k]; if (u && !seen[u]) { seen[u] = 1; urls.push(u); } });
+  var xa = EXT_AUDIO.xiaoxiao || {};
+  Object.keys(xa).forEach(function(id){ var u = xa[id]; if (u && !seen[u]) { seen[u] = 1; urls.push(u); } });
+  return urls;
+})();
+var pack = { total: PACK_URLS.length, cached: 0, running: false, done: false, supported: ('caches' in window) };
+function packUI(){
+  if (!pack.supported) return;
+  var pct = pack.total ? Math.round(pack.cached / pack.total * 100) : 0;
+  var arr = document.querySelectorAll('[data-pack-bar]');
+  for (var i = 0; i < arr.length; i++) arr[i].style.width = pct + '%';
+  var txt = pack.done ? ('已就绪 ' + pack.cached + ' / ' + pack.total) : (pack.running ? ('下载中 ' + pack.cached + ' / ' + pack.total) : ('已缓存 ' + pack.cached + ' / ' + pack.total));
+  arr = document.querySelectorAll('[data-pack-text]');
+  for (var j = 0; j < arr.length; j++) arr[j].textContent = txt;
+  var st = pack.done ? 'done' : (pack.running ? 'running' : 'idle');
+  arr = document.querySelectorAll('[data-pack-card]');
+  for (var k = 0; k < arr.length; k++) arr[k].setAttribute('data-state', st);
+  var title = pack.done ? '离线包已就绪' : (pack.running ? '正在准备离线包…' : '离线包还没下完');
+  arr = document.querySelectorAll('[data-pack-title]');
+  for (var a = 0; a < arr.length; a++) arr[a].textContent = '📦 ' + title;
+  var sub = pack.done ? '晓晓朗读 + 全部插图已在手机里，断网也能用' : (pack.running ? '晓晓朗读 + 插图在后台下载，保持联网一会儿就好' : '晓晓朗读 + 插图还没缓存，点这里联网补全');
+  arr = document.querySelectorAll('[data-pack-sub]');
+  for (var b = 0; b < arr.length; b++) arr[b].textContent = sub;
+}
+function refreshPack(){
+  if (!pack.supported) return Promise.resolve(pack);
+  return caches.open(PACK_CACHE).then(function(cache){
+    return Promise.all(PACK_URLS.map(function(u){ return cache.match(u).then(function(r){ return !!r; }); })).then(function(rs){
+      pack.cached = rs.filter(Boolean).length;
+      pack.done = (pack.cached >= pack.total);
+      packUI();
+      return pack;
+    });
+  }).catch(function(){ return pack; });
+}
+function fetchTimeout(url, ms){
+  if (!window.AbortController) return fetch(url);
+  var ctl = new AbortController();
+  var timer = setTimeout(function(){ try { ctl.abort(); } catch(e){} }, ms);
+  return fetch(url, { signal: ctl.signal }).then(function(r){ clearTimeout(timer); return r; }, function(e){ clearTimeout(timer); throw e; });
+}
+function startOfflinePack(){
+  if (!pack.supported || pack.running || pack.done) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  pack.running = true; packUI();
+  caches.open(PACK_CACHE).then(function(cache){
+    var queue = PACK_URLS.slice(), idx = 0, active = 0, ended = false;
+    function finishIfDone(){
+      if (ended) return;
+      if (idx >= queue.length && active === 0) {
+        ended = true;
+        pack.running = false;
+        pack.done = (pack.cached >= pack.total);
+        packUI();
+        if (pack.done) toast('离线包已就绪，断网也能听晓晓朗读');
+      }
+    }
+    function next(){
+      if (ended) return;
+      if (idx >= queue.length) { finishIfDone(); return; }
+      var u = queue[idx++];
+      active++;
+      cache.match(u).then(function(hit){
+        if (hit) { active--; next(); finishIfDone(); return; }
+        fetchTimeout(u, 30000).then(function(res){
+          if (res && res.ok) return cache.put(u, res.clone()).then(function(){ pack.cached++; packUI(); });
+        }).catch(function(){}).then(function(){ active--; next(); finishIfDone(); });
+      }).catch(function(){ active--; next(); finishIfDone(); });
+    }
+    for (var w = 0; w < 6; w++) next();
+  }).catch(function(){ pack.running = false; packUI(); });
+}
+function bootOfflinePack(){
+  if (!pack.supported) return;
+  refreshPack().then(function(){
+    if (!pack.done && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+      window.setTimeout(startOfflinePack, 600);
+    }
+  });
+}
+
+/* ---------- audio (all voices external; offline pack / runtime cache; fallback to system TTS) ---------- */
+var audioEl = null, audioKey = null;
 function voiceName(v){ for (var i=0;i<VOICES.length;i++) if (VOICES[i].id===v) return VOICES[i].name; return '晓晓'; }
 function getAudioEl(){
   if (!audioEl) {
@@ -463,21 +561,8 @@ function getAudioEl(){
   }
   return audioEl;
 }
-function embeddedUrl(id){
-  if (audioUrlCache[id]) return audioUrlCache[id];
-  var b64 = AUDIO[id];
-  if (!b64) return null;
-  try {
-    var bin = atob(b64), len = bin.length, bytes = new Uint8Array(len);
-    for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
-    var blob = new Blob([bytes], { type:'audio/mpeg' });
-    audioUrlCache[id] = URL.createObjectURL(blob);
-    return audioUrlCache[id];
-  } catch(e){ return null; }
-}
 function audioUrlFor(voice, id){
-  if (voice !== 'xiaoxiao' && EXT_AUDIO[voice] && EXT_AUDIO[voice][id]) return EXT_AUDIO[voice][id];
-  return embeddedUrl(id);
+  return (EXT_AUDIO[voice] && EXT_AUDIO[voice][id]) ? EXT_AUDIO[voice][id] : null;
 }
 function cardSpeech(it){
   var parts = [it.q];
@@ -520,6 +605,7 @@ function playCardAudio(id, voiceOverride){
       toast('「' + voiceName(v) + '」还没下载好，先用晓晓读');
       playCardAudio(id, 'xiaoxiao');
     } else {
+      toast('离线语音还没下好，先用手机自带朗读');
       fallbackSpeak(it);
     }
   }
@@ -792,6 +878,20 @@ function quizBanner(){
 }
 
 /* ---------- screens ---------- */
+function packBanner(){
+  if (!pack.supported) return '';
+  var pct = pack.total ? Math.round(pack.cached / pack.total * 100) : 0;
+  var stateTxt = pack.done ? 'done' : (pack.running ? 'running' : 'idle');
+  var title = pack.done ? '离线包已就绪' : (pack.running ? '正在准备离线包…' : '离线包还没下完');
+  var sub = pack.done ? '晓晓朗读 + 全部插图已在手机里，断网也能用' : (pack.running ? '晓晓朗读 + 插图在后台下载，保持联网一会儿就好' : '晓晓朗读 + 插图还没缓存，点这里联网补全');
+  var txt = pack.done ? ('已就绪 ' + pack.cached + ' / ' + pack.total) : (pack.running ? ('下载中 ' + pack.cached + ' / ' + pack.total) : ('已缓存 ' + pack.cached + ' / ' + pack.total));
+  return '<section class="pack-card" data-pack-card data-state="' + stateTxt + '" data-act="settings">' +
+    '<div class="pack-top"><span class="pack-title" data-pack-title>📦 ' + title + '</span><span class="pack-count" data-pack-text>' + txt + '</span></div>' +
+    '<div class="pack-bar"><i data-pack-bar style="width:' + pct + '%"></i></div>' +
+    '<div class="pack-sub" data-pack-sub>' + sub + '</div>' +
+  '</section>';
+}
+
 function renderHome(){
   var t = today(), goal = state.settings.dailyNew;
   var learned = learnedCount(), unseen = TOTAL - learned;
@@ -851,7 +951,7 @@ function renderHome(){
 
   return '<header class="top"><div><div class="brand">生物八上</div><div class="brand-sub">5 节课 · ' + TOTAL + ' 张知识卡</div></div>' +
     '<div class="streak">' + (streak > 0 ? '🔥 <b>' + streak + '</b> 天' : '🌱 新开始') + '</div></header>' +
-    hero + quizBanner() +
+    hero + quizBanner() + packBanner() +
     '<section><div class="sec-head"><div><div class="sec-title">5 节课</div><div class="sec-desc">按课本单元顺序排好：先单元四（健康），再单元五（植物）</div></div></div>' +
     '<div class="list-card">' + LESSONS.map(lessonRow).join('') + '</div></section>' +
     '<footer class="foot"><button class="foot-btn" data-act="open-wrong">错题本' + (wrongCount() ? '（' + wrongCount() + '）' : '') + '</button><span class="dot-sep">·</span><button class="foot-btn" data-act="settings">设置</button><div class="foot-note">学习记录只保存在这台设备上，不联网也能用</div></footer>';
@@ -1210,14 +1310,23 @@ function renderSettings(){
     '<section class="set-card"><div class="set-title">每次新学几张</div><div class="seg">' + segs + '</div>' +
       '<div class="set-note">默认每次新学 10 张，大约 8～10 分钟。想轻松一点就改成 5 张，贵在天天来。</div></section>' +
     '<section class="set-card"><div class="set-title">朗读音色</div><div class="voice-list">' + voiceRows + '</div>' +
-      '<div class="set-note">卡片上的「🔊 读一遍」用选中的音色朗读。晓晓离线也能听；晓伊、云希首次使用需联网加载，播放过一次后会缓存，之后离线也能用；没网时自动回退晓晓。iPhone 记得打开机身侧面的静音键。</div></section>' +
+      '<div class="set-note">卡片上的「🔊 读一遍」用选中的音色朗读。晓晓是默认音色，离线包下完后断网也能听；晓伊、云希首次使用需联网加载，播放过一次后会缓存，之后离线也能用。没网又没缓存时自动回退（晓伊/云希→晓晓→手机自带朗读）。iPhone 记得打开机身侧面的静音键。</div></section>' +
+    '<section class="set-card"><div class="set-title">离线包（晓晓朗读 + 插图）</div>' +
+      '<div class="pack-card" data-pack-card data-state="' + (pack.done ? 'done' : (pack.running ? 'running' : 'idle')) + '">' +
+        '<div class="pack-top"><span class="pack-title" data-pack-title>📦 ' + (pack.done ? '离线包已就绪' : (pack.running ? '正在准备离线包…' : '离线包还没下完')) + '</span><span class="pack-count" data-pack-text>' + (pack.done ? ('已就绪 ' + pack.cached + ' / ' + pack.total) : (pack.running ? ('下载中 ' + pack.cached + ' / ' + pack.total) : ('已缓存 ' + pack.cached + ' / ' + pack.total))) + '</span></div>' +
+        '<div class="pack-bar"><i data-pack-bar style="width:' + (pack.total ? Math.round(pack.cached / pack.total * 100) : 0) + '%"></i></div>' +
+        '<div class="pack-sub" data-pack-sub>' + (pack.done ? '晓晓朗读 + 全部插图已在手机里，断网也能用' : (pack.running ? '晓晓朗读 + 插图在后台下载，保持联网一会儿就好' : '晓晓朗读 + 插图还没缓存，点这里联网补全')) + '</div>' +
+      '</div>' +
+      '<div class="set-note" style="margin-top:8px">离线包 = 晓晓朗读 79 段 + 插图 16 张（约 9MB）。打开页面后会自动在后台下载，6 个文件同时下；中途关掉没关系，下次联网接着下。没下完前也能用，缺的音频先用手机自带朗读顶替。</div>' +
+      '<button class="btn ghost wide" style="margin-top:10px" data-act="download-pack">检查并补全离线包</button>' +
+      '<div class="set-note">晓伊、云希不随离线包下载：有网时播放一次就会缓存，之后离线也能听。</div></section>' +
     '<section class="set-card"><div class="set-title">我的进度</div><div class="set-stats">' +
       '<div><b>' + learned + '/' + TOTAL + '</b><span>已学卡片</span></div>' +
       '<div><b>' + shownStreak() + '</b><span>连续天数</span></div>' +
       '<div><b>' + daysStudied + '</b><span>累计学习天数</span></div>' +
     '</div><div class="set-note">随堂小测已测：' + passed + ' / ' + LESSONS.length + ' 课 · 综合测验最高分：' + bestFinal + ' · 错题本：' + wrongCount() + ' 题</div></section>' +
     '<section class="set-card"><div class="set-title">清空学习记录</div>' + resetBox + '</section>' +
-    '<div class="about">生物八上 · 5 节课 v1.1 · ' + TOTAL + ' 张知识卡 + ' + ALLQ + ' 道小测题<br>学习记录只保存在这台设备上，不联网也能用基础功能</div>';
+    '<div class="about">生物八上 · 5 节课 v1.2 · ' + TOTAL + ' 张知识卡 + ' + ALLQ + ' 道小测题<br>学习记录只保存在这台设备上，不联网也能用基础功能</div>';
 }
 
 function renderZoom(imgKey, cap){
@@ -1244,6 +1353,7 @@ function render(keepScroll){
   else if (view.name === 'zoom') html = renderZoom(view.img, view.cap);
   else html = renderHome();
   app.innerHTML = html;
+  packUI();
   if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
 }
 
@@ -1322,6 +1432,7 @@ app.addEventListener('click', function(e){
     return;
   }
   if (act === 'grade') { gradeCurrent(Number(el.getAttribute('data-g'))); return; }
+  if (act === 'download-pack') { refreshPack().then(function(){ if (!pack.done) startOfflinePack(); else toast('离线包已经完整啦'); }); return; }
   if (act === 'settings') { ui.confirmReset = false; view = { name:'settings', back:{ name:'home' } }; render(); return; }
   if (act === 'set-daily') { state.settings.dailyNew = Number(el.getAttribute('data-n')); save(); render(true); return; }
   if (act === 'ask-reset') { ui.confirmReset = true; render(true); return; }
@@ -1361,6 +1472,7 @@ window.addEventListener('keydown', function(e){
 });
 
 render();
+bootOfflinePack();
 window.__bio = {
   get state(){ return state; },
   get session(){ return session; },
@@ -1370,6 +1482,8 @@ window.__bio = {
   get QBYID(){ return QBYID; },
   get audio(){ return audioEl; },
   get audioKey(){ return audioKey; },
+  get pack(){ return pack; },
+  get PACK_URLS(){ return PACK_URLS; },
   get voices(){ return VOICES; },
   get ITEM(){ return ITEM; },
   get LESSONS(){ return LESSONS; },
