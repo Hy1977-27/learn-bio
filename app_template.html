@@ -292,6 +292,19 @@ button{font-family:inherit;touch-action:manipulation;cursor:pointer}
 .confirm-btns .btn{height:50px;font-size:16.5px}
 .about{text-align:center;font-size:13px;color:var(--ink3);line-height:1.8;margin-top:22px}
 
+/* ---------- voice picker ---------- */
+.voice-list{display:flex;flex-direction:column;gap:8px}
+.voice-row{display:flex;align-items:center;gap:10px;background:var(--soft);border:1.5px solid var(--line);border-radius:16px;padding:10px 12px;cursor:pointer;-webkit-user-select:none;user-select:none}
+.voice-row.on{border-color:var(--green);background:var(--green-l)}
+.v-radio{width:22px;height:22px;border-radius:50%;border:2px solid #C7BDA9;flex:none;display:flex;align-items:center;justify-content:center;background:#fff}
+.voice-row.on .v-radio{border-color:var(--green);background:var(--green)}
+.voice-row.on .v-radio::after{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+.v-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.v-name{font-size:16.5px;font-weight:800;color:var(--ink);line-height:1.35}
+.v-name small{font-size:12.5px;font-weight:600;color:var(--ink2);margin-left:4px}
+.v-sub{font-size:12.5px;color:var(--ink2);line-height:1.45}
+.voice-row .btn.small{height:38px;padding:0 12px;font-size:14px;border-radius:11px}
+
 /* ---------- zoom ---------- */
 .zoom-bar{display:flex;align-items:center;gap:8px;min-height:48px;padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:6px;background:var(--bg);position:sticky;top:0;z-index:5}
 .zoom-hint{font-size:12.5px;color:var(--ink3);margin-left:auto}
@@ -328,7 +341,7 @@ button{font-family:inherit;touch-action:manipulation;cursor:pointer}
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div style="max-width:520px;margin:0 auto;padding:120px 24px;text-align:center;color:#5F6F66;font-size:16px;line-height:1.8">🌱 正在载入知识卡和晓晓朗读…<br><span style="font-size:13px;color:#8E9A92">第一次打开约 13MB，之后离线也能用</span></div></div>
 <div id="toast" role="status"></div>
 <script>
 (function(){
@@ -336,6 +349,13 @@ button{font-family:inherit;touch-action:manipulation;cursor:pointer}
 var DATA = /*__DATA__*/;
 var QUIZ = /*__QUIZ__*/;
 var IMG = /*__IMAGES__*/;
+var AUDIO = /*__AUDIO__*/;
+var EXT_AUDIO = /*__EXT_AUDIO__*/;
+var VOICES = [
+  { id:'xiaoxiao', name:'晓晓', desc:'温柔女老师', note:'默认音色 · 离线可用' },
+  { id:'xiaoyi', name:'晓伊', desc:'活泼少女', note:'首次使用需联网加载 · 之后可离线' },
+  { id:'yunxi', name:'云希', desc:'阳光少年', note:'首次使用需联网加载 · 之后可离线' }
+];
 
 var LESSONS = DATA.lessons;
 var ITEM = {}, LESSON_BY_ID = {}, QBYID = {}, QQ = {};
@@ -352,7 +372,7 @@ var TOTAL = Object.keys(ITEM).length;
 var ALLQ = Object.keys(QQ).length;
 var STORE = 'bio8a-v1';
 var INTERVALS = [1, 3, 7, 15, 30, 60, 120];
-var DEFAULT = { v:1, prog:{}, quiz:{}, wrong:{}, stats:{ streak:0, last:null, days:{} }, settings:{ dailyNew:10 } };
+var DEFAULT = { v:1, prog:{}, quiz:{}, wrong:{}, stats:{ streak:0, last:null, days:{} }, settings:{ dailyNew:10, voice:'xiaoxiao' } };
 
 function freshDefault(){ return JSON.parse(JSON.stringify(DEFAULT)); }
 function load(){
@@ -433,7 +453,32 @@ function allLearned(){ return LESSONS.every(lessonUnlocked); }
 function wrongIds(){ return Object.keys(state.wrong).filter(function(id){ return QQ[id]; }); }
 function wrongCount(){ return wrongIds().length; }
 
-/* ---------- speech (free, optional) ---------- */
+/* ---------- audio (晓晓 embedded; 晓伊/云希 on-demand external; fallback to system TTS) ---------- */
+var audioEl = null, audioKey = null, audioUrlCache = {};
+function voiceName(v){ for (var i=0;i<VOICES.length;i++) if (VOICES[i].id===v) return VOICES[i].name; return '晓晓'; }
+function getAudioEl(){
+  if (!audioEl) {
+    audioEl = new Audio();
+    audioEl.preload = 'auto';
+  }
+  return audioEl;
+}
+function embeddedUrl(id){
+  if (audioUrlCache[id]) return audioUrlCache[id];
+  var b64 = AUDIO[id];
+  if (!b64) return null;
+  try {
+    var bin = atob(b64), len = bin.length, bytes = new Uint8Array(len);
+    for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    var blob = new Blob([bytes], { type:'audio/mpeg' });
+    audioUrlCache[id] = URL.createObjectURL(blob);
+    return audioUrlCache[id];
+  } catch(e){ return null; }
+}
+function audioUrlFor(voice, id){
+  if (voice !== 'xiaoxiao' && EXT_AUDIO[voice] && EXT_AUDIO[voice][id]) return EXT_AUDIO[voice][id];
+  return embeddedUrl(id);
+}
 function cardSpeech(it){
   var parts = [it.q];
   if (it.a) parts = parts.concat(it.a);
@@ -442,14 +487,50 @@ function cardSpeech(it){
   if (it.tip) parts.push((it.tipk || '提示') + '：' + it.tip);
   return parts.join('。').replace(/→/g, '到').replace(/×/g, '乘').replace(/＝/g, '等于');
 }
-function speakText(text){
+function fallbackSpeak(it){
   try{
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { toast('这台设备不支持朗读'); return; }
     window.speechSynthesis.cancel();
-    var u = new SpeechSynthesisUtterance(text);
+    var u = new SpeechSynthesisUtterance(cardSpeech(it));
     u.lang = 'zh-CN'; u.rate = 0.95;
     window.speechSynthesis.speak(u);
   }catch(e){ toast('朗读没成功，再试一次'); }
+}
+function playCardAudio(id, voiceOverride){
+  var it = ITEM[id];
+  if (!it) return;
+  var v = voiceOverride || state.settings.voice || 'xiaoxiao';
+  var src = audioUrlFor(v, id);
+  var el = getAudioEl();
+  if (!src) { fallbackSpeak(it); return; }
+  try{ if (window.speechSynthesis) window.speechSynthesis.cancel(); }catch(e){}
+  try{ el.pause(); }catch(e){}
+  var key = v + '/' + id;
+  audioKey = key;
+  el.onerror = null;
+  if (el.getAttribute('data-src') !== src) {
+    el.src = src;
+    el.load();
+    el.setAttribute('data-src', src);
+  }
+  try{ el.currentTime = 0; el.playbackRate = 1; }catch(e){}
+  function fallback(){
+    if (audioKey !== key) return;
+    if (v !== 'xiaoxiao') {
+      toast('「' + voiceName(v) + '」还没下载好，先用晓晓读');
+      playCardAudio(id, 'xiaoxiao');
+    } else {
+      fallbackSpeak(it);
+    }
+  }
+  el.onerror = function(){ fallback(); };
+  var p = el.play();
+  if (p && p.catch) {
+    p.catch(function(err){
+      if (err && err.name === 'AbortError') return;
+      fallback();
+    });
+  }
 }
 
 /* ---------- toast ---------- */
@@ -1117,16 +1198,26 @@ function renderSettings(){
   var resetBox = ui.confirmReset
     ? '<div class="confirm-box"><div>确定要清空所有学习记录吗？学习进度、小测成绩和错题本都会清空，不能恢复。</div><div class="confirm-btns"><button class="btn ghost" data-act="cancel-reset">取消</button><button class="btn danger" data-act="do-reset">确定清空</button></div></div>'
     : '<button class="btn ghost wide" data-act="ask-reset">清空学习记录</button>';
+  var curVoice = state.settings.voice || 'xiaoxiao';
+  var voiceRows = VOICES.map(function(v){
+    var on = (v.id === curVoice);
+    return '<div class="voice-row' + (on ? ' on' : '') + '" data-act="set-voice" data-v="' + v.id + '" role="button" tabindex="0">' +
+      '<span class="v-radio"></span>' +
+      '<span class="v-main"><span class="v-name">' + v.name + '<small>' + v.desc + '</small></span><span class="v-sub">' + v.note + '</span></span>' +
+      '<button class="btn ghost small" data-act="preview-voice" data-v="' + v.id + '">试听</button></div>';
+  }).join('');
   return '<div class="sub-top"><button class="back-btn" data-act="back">‹ 返回</button><div class="sub-title">设置</div></div>' +
     '<section class="set-card"><div class="set-title">每次新学几张</div><div class="seg">' + segs + '</div>' +
       '<div class="set-note">默认每次新学 10 张，大约 8～10 分钟。想轻松一点就改成 5 张，贵在天天来。</div></section>' +
+    '<section class="set-card"><div class="set-title">朗读音色</div><div class="voice-list">' + voiceRows + '</div>' +
+      '<div class="set-note">卡片上的「🔊 读一遍」用选中的音色朗读。晓晓离线也能听；晓伊、云希首次使用需联网加载，播放过一次后会缓存，之后离线也能用；没网时自动回退晓晓。iPhone 记得打开机身侧面的静音键。</div></section>' +
     '<section class="set-card"><div class="set-title">我的进度</div><div class="set-stats">' +
       '<div><b>' + learned + '/' + TOTAL + '</b><span>已学卡片</span></div>' +
       '<div><b>' + shownStreak() + '</b><span>连续天数</span></div>' +
       '<div><b>' + daysStudied + '</b><span>累计学习天数</span></div>' +
     '</div><div class="set-note">随堂小测已测：' + passed + ' / ' + LESSONS.length + ' 课 · 综合测验最高分：' + bestFinal + ' · 错题本：' + wrongCount() + ' 题</div></section>' +
     '<section class="set-card"><div class="set-title">清空学习记录</div>' + resetBox + '</section>' +
-    '<div class="about">生物八上 · 5 节课 v1.0 · ' + TOTAL + ' 张知识卡 + ' + ALLQ + ' 道小测题<br>学习记录只保存在这台设备上，不联网也能用基础功能</div>';
+    '<div class="about">生物八上 · 5 节课 v1.1 · ' + TOTAL + ' 张知识卡 + ' + ALLQ + ' 道小测题<br>学习记录只保存在这台设备上，不联网也能用基础功能</div>';
 }
 
 function renderZoom(imgKey, cap){
@@ -1212,7 +1303,13 @@ app.addEventListener('click', function(e){
     view = { name:'zoom', img: el.getAttribute('data-img'), cap: el.getAttribute('data-cap'), back: view };
     render(); return;
   }
-  if (act === 'speak') { var it = ITEM[id]; if (it) speakText(cardSpeech(it)); return; }
+  if (act === 'speak') { if (ITEM[id]) playCardAudio(id); return; }
+  if (act === 'set-voice') {
+    var nv = el.getAttribute('data-v') || 'xiaoxiao';
+    state.settings.voice = nv; save(); render(true);
+    playCardAudio('l1-01', nv); return;
+  }
+  if (act === 'preview-voice') { playCardAudio('l1-01', el.getAttribute('data-v') || 'xiaoxiao'); return; }
   if (act === 'back') {
     if (view.name === 'session') { var b = (session && session.back) || { name:'home' }; session = null; view = b; render(); return; }
     if (view.name === 'quiz') { var qb2 = (quiz && quiz.back) || { name:'quizhub', back:{ name:'home' } }; quiz = null; view = qb2; render(); return; }
@@ -1271,6 +1368,9 @@ window.__bio = {
   get view(){ return view; },
   get QQ(){ return QQ; },
   get QBYID(){ return QBYID; },
+  get audio(){ return audioEl; },
+  get audioKey(){ return audioKey; },
+  get voices(){ return VOICES; },
   get ITEM(){ return ITEM; },
   get LESSONS(){ return LESSONS; },
   refresh: function(){ render(); }

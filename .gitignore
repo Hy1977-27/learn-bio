@@ -1,3 +1,4 @@
 _screens/
 __pycache__/
 .DS_Store
+_raw_audio/

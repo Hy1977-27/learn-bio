@@ -23,10 +23,31 @@ def main():
     if missing:
         print("缺少插图:", missing); sys.exit(1)
 
+    # 音频：晓晓内嵌（离线可用）；晓伊、云希外置按需加载（首次联网，SW 运行时缓存）
+    audio = {}
+    ext = {"xiaoyi": {}, "yunxi": {}}
+    audio_missing = []
+    for l in data["lessons"]:
+        for it in l["items"]:
+            cid = it["id"]
+            p = os.path.join(BASE, "audio", "xiaoxiao", cid + ".mp3")
+            if not os.path.exists(p):
+                audio_missing.append("xiaoxiao/" + cid); continue
+            audio[cid] = base64.b64encode(open(p, "rb").read()).decode("ascii")
+            for v in ("xiaoyi", "yunxi"):
+                pv = os.path.join(BASE, "audio", v, cid + ".mp3")
+                if not os.path.exists(pv):
+                    audio_missing.append(v + "/" + cid); continue
+                ext[v][cid] = "./audio/%s/%s.mp3" % (v, cid)
+    if audio_missing:
+        print("缺少音频 (%d):" % len(audio_missing), audio_missing[:12]); sys.exit(1)
+
     tpl = open(os.path.join(BASE, "app_template.html"), encoding="utf-8").read()
     html = tpl.replace("/*__DATA__*/", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     html = html.replace("/*__QUIZ__*/", json.dumps(quiz, ensure_ascii=False, separators=(",", ":")))
     html = html.replace("/*__IMAGES__*/", json.dumps(images, separators=(",", ":")))
+    html = html.replace("/*__AUDIO__*/", json.dumps(audio, separators=(",", ":")))
+    html = html.replace("/*__EXT_AUDIO__*/", json.dumps(ext, separators=(",", ":")))
     out = os.path.join(BASE, "index.html")
     open(out, "w", encoding="utf-8").write(html)
     ver = hashlib.sha256(html.encode("utf-8")).hexdigest()[:10]
@@ -34,7 +55,7 @@ def main():
     manifest = {
         "name": "生物八上 · 5 节课",
         "short_name": "生物八上",
-        "description": "生物八年级上册 5 节课：79 张知识卡 + 随堂小测 + 错题本，间隔复习。",
+        "description": "生物八年级上册 5 节课：79 张知识卡 + 随堂小测 + 错题本，晓晓朗读离线可用，3 种音色可切换。",
         "start_url": "./index.html",
         "scope": "./",
         "display": "standalone",
@@ -86,8 +107,8 @@ self.addEventListener('fetch', function (e) {
 
     cards = sum(len(l["items"]) for l in data["lessons"])
     qs = sum(len(q["questions"]) for q in quiz["quizzes"])
-    print("index.html %.2f MB | cards %d | quiz %d (%d sets) | images %d | cache %s" % (
-        len(html.encode("utf-8")) / 1048576.0, cards, qs, len(quiz["quizzes"]), len(images), ver))
+    print("index.html %.2f MB | cards %d | quiz %d (%d sets) | images %d | embedded audio %d | ext audio %d | cache %s" % (
+        len(html.encode("utf-8")) / 1048576.0, cards, qs, len(quiz["quizzes"]), len(images), len(audio), sum(len(x) for x in ext.values()), ver))
 
 if __name__ == "__main__":
     main()

@@ -69,7 +69,7 @@ def answer_current(page, correct=True):
 
 try:
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
         ctx = browser.new_context(**p.devices["iPhone 13"])
         page = ctx.new_page()
         errors = []
@@ -91,6 +91,12 @@ try:
         page.click('[data-act="start-daily"]')
         page.wait_for_timeout(200)
         check(page.locator(".s-phase").inner_text().startswith("新学 1 / 10"), "phase label 新学 1 / 10")
+        # 默认音色 晓晓：内嵌 mp3 可解码播放
+        page.click('.s-top [data-act="speak"]')
+        page.wait_for_timeout(800)
+        a = page.evaluate("(()=>{const a=__bio.audio;return a?{paused:a.paused,ct:a.currentTime,dur:a.duration,key:__bio.audioKey,src:a.currentSrc.slice(0,5),err:a.error?a.error.code:null}:null})()")
+        check(bool(a) and (a["dur"] or 0) > 1.0, "xiaoxiao mp3 decoded (duration > 1s): %s" % a)
+        check(bool(a) and a["key"] == "xiaoxiao/l1-01" and a["src"] == "blob:", "default voice xiaoxiao uses embedded blob")
         no_overflow(page, "learn card")
         page.screenshot(path=str(SHOTS / "02_learn.png"), full_page=True)
         # 第一张学习卡模板里没有图片；用第 11 张（l1-11 有图）另测
@@ -251,6 +257,25 @@ try:
         page.wait_for_timeout(100)
         no_overflow(page, "settings")
         page.screenshot(path=str(SHOTS / "13_settings.png"), full_page=True)
+        check(page.locator(".voice-row").count() == 3, "settings shows 3 voice rows")
+        check("晓晓" in page.locator(".voice-row.on").inner_text(), "default selected voice is 晓晓")
+        page.screenshot(path=str(SHOTS / "13b_voice_picker.png"), full_page=True)
+        page.evaluate("navigator.serviceWorker.ready.then(()=>true)")
+        page.click('.voice-row[data-v="xiaoyi"]')
+        page.wait_for_timeout(1000)
+        ai = page.evaluate("(()=>{const a=__bio.audio;return {key:__bio.audioKey,paused:a.paused,dur:a.duration,src:a.currentSrc,voice:__bio.state.settings.voice}})()")
+        check(ai["voice"] == "xiaoyi" and ai["key"] == "xiaoyi/l1-01", "select xiaoyi -> state + audio key")
+        check(ai["src"].endswith("/audio/xiaoyi/l1-01.mp3") and (ai["dur"] or 0) > 1.0, "xiaoyi external mp3 decoded: %s" % ai)
+        page.click('[data-act="preview-voice"][data-v="yunxi"]')
+        page.wait_for_timeout(800)
+        check(page.evaluate("__bio.audioKey") == "yunxi/l1-01", "preview yunxi plays yunxi/l1-01")
+        check("audio/yunxi/l1-01.mp3" in page.evaluate("__bio.audio.currentSrc"), "yunxi preview uses external src")
+        cached = page.evaluate("""(async()=>{const ks=await caches.keys(); for(const k of ks){const c=await caches.open(k); const m=await c.match('./audio/xiaoyi/l1-01.mp3'); if(m) return true;} return false;})()""")
+        check(bool(cached), "xiaoyi l1-01 cached by service worker after play")
+        page.click('.voice-row[data-v="xiaoxiao"]')
+        page.wait_for_timeout(600)
+        check(page.evaluate("__bio.audioKey") == "xiaoxiao/l1-01", "switch back to xiaoxiao plays embedded")
+        no_overflow(page, "settings voice section")
         page.click('[data-act="set-daily"][data-n="5"]')
         page.wait_for_timeout(60)
         check(page.evaluate("__bio.state.settings.dailyNew") == 5, "dailyNew changed to 5")
@@ -299,6 +324,10 @@ try:
         wp.click('[data-act="start-lesson"]')
         wp.wait_for_timeout(150)
         check(wp.locator(".s-phase").inner_text().startswith("新学 1 / 10"), "wk lesson session starts")
+        wp.click('.s-top [data-act="speak"]')
+        wp.wait_for_timeout(1000)
+        wa = wp.evaluate("(()=>{const a=__bio.audio;return a?{dur:a.duration,paused:a.paused,key:__bio.audioKey,err:a.error?a.error.code:null}:null})()")
+        check(bool(wa) and (wa["dur"] or 0) > 1.0, "wk xiaoxiao mp3 decoded: %s" % wa)
         no_overflow(wp, "wk learn card with image 320")
         wp.screenshot(path=str(SHOTS / "wk_03_learn_img.png"), full_page=True)
         # 图片放大
