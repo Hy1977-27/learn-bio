@@ -72,7 +72,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang SC","H
       <h2>微信 / 相机扫码打开</h2>
       <p class="link">hy1977-27.github.io/learn-bio/</p>
       <p>5 节课 · 79 张知识卡 · 59 道小测题</p>
-      <p class="hot">第一次打开要联网（约 12MB，建议连 WiFi）；打开一次后，断网也能学、能测、能听朗读。</p>
+      <p class="hot">扫码秒开。打开后首页会自动在后台下载「离线包」（晓晓朗读 + 插图，约 9MB）；等进度条走完显示「离线包已就绪」，断网也能学、能测、能听朗读。</p>
     </div>
   </div>
 
@@ -104,7 +104,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang SC","H
     <h2><span class="num">4</span>换朗读声音</h2>
     <p>「设置」→「朗读音色」，点一行就切换并试听：</p>
     <div class="voices">
-      <span class="v def"><b>晓晓</b>温柔女老师 · 默认，离线可用</span>
+      <span class="v def"><b>晓晓</b>温柔女老师 · 默认，离线包下完后离线可用</span>
       <span class="v"><b>晓伊</b>活泼少女 · 第一次需联网，之后离线也能听</span>
       <span class="v"><b>云希</b>阳光少年 · 第一次需联网，之后离线也能听</span>
     </div>
@@ -116,11 +116,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang SC","H
     <ul>
       <li>进度、分数、错题只保存在<b>学生自己的手机</b>上，老师看不到全班汇总，也不需要账号。</li>
       <li>换手机或清浏览器数据会清零；想重新开始：「设置」→「清空学习记录」。</li>
-      <li>学生平时没网？让他们<b>提前在家或连 WiFi 扫码打开一次</b>即可。</li>
+      <li>学生平时没网？提前在家或连 WiFi 扫码打开一次，等首页显示「<b>离线包已就绪 95/95</b>」即可；中途关掉也没关系，下次联网会接着下。</li>
     </ul>
   </div>
 
-  <div class="foot">生物八上 · 5 节课 v1.1 · 79 张知识卡 + 59 道小测题 + 16 张原文插图</div>
+  <div class="foot">生物八上 · 5 节课 v1.2 · 79 张知识卡 + 59 道小测题 + 16 张原文插图</div>
 </div></body></html>"""
 
 HTML = HTML.replace("__QR__", qr_b64)

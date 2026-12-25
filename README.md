@@ -1,6 +1,8 @@
 # 生物八上 · 5 节课
 
-给香姐的学生用的生物八年级上册知识卡 + 随堂小测 PWA：**5 节课 · 79 张知识卡 · 59 道小测题 · 16 张原文插图**，手机离线可用。卡片「🔊 读一遍」有 3 种 AI 朗读音色：**晓晓（默认，音频内嵌、离线可用）**、晓伊、云希（首次联网加载后离线可用）。
+给香姐的学生用的生物八年级上册知识卡 + 随堂小测 PWA：**5 节课 · 79 张知识卡 · 59 道小测题 · 16 张原文插图**，手机离线可用。卡片「🔊 读一遍」有 3 种 AI 朗读音色：晓晓（默认）、晓伊、云希。
+
+> **v1.2 起首屏只有 ~152KB（不是 13MB）**：插图、音频全部外置懒加载。打开页面后在后台自动并发下载「离线包」（晓晓 79 段朗读 + 16 张插图，共 95 个文件约 9MB），首页有进度条；下载完显示「离线包已就绪」，之后断网也能听晓晓、看插图。解决 GitHub Pages 在国内慢网（实测 30–50KB/s）时 12MB 单页打不开的问题。
 
 - 线上地址：https://hy1977-27.github.io/learn-bio/
 - 源码：`~/Desktop/05_学习与课程/香姐的文件/生物八上学习工具/`，仓库 `Hy1977-27/learn-bio`（public，main 分支 Pages）
@@ -26,12 +28,12 @@
 | `quiz.json` | 6 套测验 59 题：`single` 单选 / `judge` 判断 / `fill` 填空（`answers` 为可接受答案数组），每题 `card` 关联知识点、`explain` 解析 |
 | `assets/img*.png` | 从原 docx 抽出的 18 张插图（用到 16 张，其余 2 张备用） |
 | `app_template.html` | 页面模板（CSS + 原生 JS，无框架；`/*__DATA__*/` 等占位符由 `build.py` 注入） |
-| `build.py` | 打包生成单文件 `index.html`、`manifest.webmanifest`、`sw.js`（带内容 hash 的 cache-first 离线） |
+| `build.py` | 注入数据生成 `index.html`（~152KB，不内嵌图片/音频）、`manifest.webmanifest`、`sw.js`（App 壳缓存 `bio8a-app-<hash>`；音频/插图缓存 `bio8a-audio-v1` 跨版本保留；导航 6 秒超时回退缓存） |
 | `gen_icons.py` + `icon.svg` | 生成 icon-180/192/512.png |
-| `audio/xiaoxiao/*.mp3` | 默认音色「晓晓」79 段朗读，32kbps 单声道 24kHz，打包时内嵌进 `index.html`（离线可用） |
+| `audio/xiaoxiao/*.mp3` | 默认音色「晓晓」79 段朗读，32kbps 单声道 24kHz；外置，首次打开由「离线包」后台并发下载（6 路）并存入 Cache Storage |
 | `audio/xiaoyi/*.mp3`、`audio/yunxi/*.mp3` | 「晓伊」「云希」两个音色的外置音频，按需加载（首次联网播放后由 Service Worker 运行时缓存，之后离线也能用） |
 | `gen_audio.py` | 用 Edge TTS 生成/补全音频（默认只补缺失，`--force` 全部重生成，`--voice xiaoxiao|xiaoyi|yunxi` 指定音色），lame 压到 32kbps |
-| `tests/test_functional.py` | 功能自测：Chromium 手机仿真跑全流程（含晓晓音频解码、音色切换、外置音色播放并缓存）+ WebKit 320×568 窄屏 + SW 离线 |
+| `tests/test_functional.py` | 功能自测：Chromium 手机仿真跑全流程（含离线包自动下完 95/95、晓晓音频解码、音色切换、晓伊缓存；断网重载后图片可读、晓晓朗读可播）+ WebKit 320×568 窄屏 + SW 离线 |
 | `_screens/` | 测试截图（不入库） |
 
 ## 学习逻辑
@@ -54,24 +56,24 @@
 
 - 底色 `#FAF6EC` 米纸；主色 `#2F7A57` 叶绿；深绿 `#1B5541`；辅色 `#E8A33D` 日光琥珀；强调 `#D46A4C` 陶土红；正文 `#20302A`。
 - 每课一色：L1 `#C9583F` / L2 `#D98B2B` / L3 `#3E9A6E` / L4 `#2C7F95` / L5 `#1E6B5A`，用于章节签、图标底、进度条、按钮。
-- 原文黑白线稿放进白色「观察框」，点图放大（可上下左右滑动）。
+- 原文黑白线稿放进白色「观察框」，点图放大（可上下左右滑动）；图片外置懒加载并进离线包。
 - 沿用旅行英语的大字号、大圆角、520px 宽、60px 按钮。
 
-## 朗读音色（v1.1）
+## 朗读音色与离线包（v1.2）
 
-- 设置页「朗读音色」三个选项，点一行即切换并立即试听（用 `l1-01` 试听）：
-  - **晓晓 · 温柔女老师**（默认）：79 段 mp3 用 base64 内嵌在 `index.html`，扫码打开一次即随包下载，之后离线可听；首页约 13MB。
-  - **晓伊 · 活泼少女**、**云希 · 阳光少年**：外置 `./audio/<voice>/<id>.mp3`，首次点播/朗读时联网加载，由 Service Worker 运行时缓存，之后离线可听；没网且未缓存时自动回退晓晓。
-  - 晓晓音频也失败时回退系统 `speechSynthesis`（zh-CN）。
-- 朗读内容 = 问题 + 答案要点 + 术语对照/对比表 + 提示（`gen_audio.py` 的 `speech_text()`；两张带公式的卡 `l3-07`、`l5-11` 在 `data.json` 用 `speech` 字段覆盖了口语化文稿）。
+- **为什么要改（v1.2）**：v1.1 把晓晓 79 段音频 base64 内嵌后首页 12.4MB；GitHub Pages 在国内慢网实测吞吐只有 30–50KB/s，12MB 要下 4–6 分钟，iPhone 打不开；旧的 SW 导航策略「网络优先且无超时」也会一直卡住。v1.2 彻底外置，首屏 152KB（实测 2.8 秒打开）。
+- **离线包**：`PACK_URLS` = 16 张插图 `./assets/imgN.png` + 79 段 `./audio/xiaoxiao/<id>.mp3`，共 95 个文件。首屏渲染后 600ms 自动 `bootOfflinePack()`（若 `navigator.onLine !== false`）：`cache.match` 跳过已有的 → 6 路并发 `fetch`（单文件 30 秒超时）→ `cache.put` 进 `bio8a-audio-v1`；首页卡片 📦 实时显示「下载中 x / 95」进度条，设置页同样有进度与「检查并补全离线包」按钮。中途关闭可断点续下（按已缓存文件数恢复）。实测 40KB/s 单连时 8 路并行聚合 ~200KB/s，约 45–60 秒下完 9MB。
+- **Service Worker**：App 壳缓存 `bio8a-app-<hash>`（只清旧 `bio8a-app-*`，保留 `bio8a-audio-v1` 以及同域名下旅行英语的缓存）；`/audio/`、`/assets/` 请求先查所有缓存，命中直接返回，未命中联网后写入 `bio8a-audio-v1`（所以晓伊/云希、点开过的插图也会被按需缓存）；导航请求 `fetchWithTimeout(req, 6000)`，慢网 6 秒拿不到就回退缓存里的 index.html，避免白屏。
+- **设置页「朗读音色」**三个选项（点一行即切换并立即试听 `l1-01`）：晓晓（默认，离线包下完后离线可用）、晓伊（活泼少女）、云希（阳光少年）。晓伊/云希首次播放需联网，之后运行时缓存；失败回退顺序：晓伊/云希 → 晓晓 → 系统 `speechSynthesis`（zh-CN）。
+- 朗读内容 = 问题 + 答案要点 + 术语对照/对比表 + 提示（`gen_audio.py` 的 `speech_text()`；`l3-07`、`l5-11` 在 `data.json` 用 `speech` 字段覆盖了口语化文稿）。
 - iPhone 静音键会影响网页音频，设置页有提示。
-- **改了卡片文字后要重新生成音频**：删掉 `audio/xiaoxiao/<id>.mp3` 等再跑 `python3 gen_audio.py`，或 `python3 gen_audio.py --force`；然后 `python3 build.py`。
+- **改了卡片文字后要重新生成音频**：删掉 `audio/xiaoxiao/<id>.mp3` 等再跑 `python3 gen_audio.py`，或 `python3 gen_audio.py --force`；然后 `python3 build.py`。已缓存旧音频的浏览器需等缓存版本更新（或在设置页检查离线包）。
 
 ## 修改内容后重新发布
 
 ```bash
 python3 gen_audio.py             # 改了卡片文字才需要：补生成缺失的音频（3 个音色）
-python3 build.py                 # 改 data.json / quiz.json / app_template.html 后重新打包（需要 3 套音频齐全）
+python3 build.py                 # 改 data.json / quiz.json / app_template.html 后重新打包（index ~152KB；需要 3 套音频 + 插图齐全）
 python3 tests/test_functional.py # 自测（Chromium + WebKit，约 40 秒）
 git add -A && git commit -m "update" && git push
 ```
