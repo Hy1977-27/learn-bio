@@ -96,20 +96,27 @@ try:
         page.click('[data-act="start-daily"]')
         page.wait_for_timeout(200)
         check(page.locator(".s-phase").inner_text().startswith("新学 1 / 10"), "phase label 新学 1 / 10")
-        # 默认音色 晓晓：内嵌 mp3 可解码播放
+        # 默认音色 晓晓：外置 mp3 可解码播放
         page.click('.s-top [data-act="speak"]')
         page.wait_for_timeout(800)
         a = page.evaluate("(()=>{const a=__bio.audio;return a?{paused:a.paused,ct:a.currentTime,dur:a.duration,key:__bio.audioKey,src:a.currentSrc.slice(0,5),err:a.error?a.error.code:null}:null})()")
         check(bool(a) and (a["dur"] or 0) > 1.0, "xiaoxiao mp3 decoded (duration > 1s): %s" % a)
-        check(bool(a) and a["key"] == "xiaoxiao/l1-01" and a["src"] == "blob:", "default voice xiaoxiao uses embedded blob") if False else None
         check(bool(a) and a["key"] == "xiaoxiao/l1-01", "default voice is xiaoxiao for l1-01")
         check("audio/xiaoxiao/l1-01.mp3" in page.evaluate("__bio.audio.currentSrc"), "xiaoxiao src is external ./audio/xiaoxiao/")
+        check(a and a["paused"] is False and a["ct"] > 0, "audio is playing before switching card")
         no_overflow(page, "learn card")
         page.screenshot(path=str(SHOTS / "02_learn.png"), full_page=True)
         # 第一张学习卡模板里没有图片；用第 11 张（l1-11 有图）另测
         for k in range(10):
             if k == 0:
                 check(page.locator(".q-title").inner_text().startswith("什么是病原体"), "first card is l1-01")
+                # 点「学会了，下一张」→ 正在播放的朗读应立即停止（paused + 进度归零 + audioKey 清空）
+                page.click('[data-act="next-learn"]')
+                page.wait_for_timeout(150)
+                a2 = page.evaluate("(()=>{const a=__bio.audio;return {paused:a.paused,ct:a.currentTime,key:__bio.audioKey,q:document.querySelector('.q-title').innerText}})()")
+                check(a2["paused"] is True and a2["ct"] == 0 and a2["key"] is None, "next-learn stops audio immediately: %s" % a2)
+                check(a2["q"].startswith("什么是传染病"), "next-learn moved to l1-02")
+                continue
             if k == 8:
                 page.screenshot(path=str(SHOTS / "02b_learn_card9.png"), full_page=True)
             page.click('[data-act="next-learn"]')
@@ -147,9 +154,34 @@ try:
         check(page.locator(".sec-label").count() == 4, "lesson 1 has 4 sections")
         no_overflow(page, "lesson detail")
         page.screenshot(path=str(SHOTS / "05_lesson.png"), full_page=True)
+        # 打开单张卡 → 读一遍 → 返回课程页：音频应立即停止
+        page.click('[data-act="open-item"][data-id="l1-12"]')
+        page.wait_for_timeout(150)
+        page.click('.item-card [data-act="speak"]')
+        page.wait_for_timeout(600)
+        ai = page.evaluate("(()=>{const a=__bio.audio;return {paused:a.paused,ct:a.currentTime,key:__bio.audioKey}})()")
+        check(ai["key"] == "xiaoxiao/l1-12" and ai["paused"] is False, "item detail speak plays l1-12")
+        page.click('.sub-top [data-act="back"]')
+        page.wait_for_timeout(150)
+        ab = page.evaluate("(()=>{const a=__bio.audio;return {paused:a.paused,ct:a.currentTime,key:__bio.audioKey}})()")
+        check(ab["paused"] is True and ab["ct"] == 0 and ab["key"] is None, "back from item detail stops audio: %s" % ab)
+        check(view_name(page) == 'lesson', "back from item returns to lesson")
         page.click('[data-act="start-lesson"]')
         page.wait_for_timeout(150)
         check(page.locator(".s-phase").inner_text().startswith("新学 1 / 9"), "lesson session: 9 new cards left")
+        # 学习中读一遍 → 点退出：音频应立即停止
+        page.click('.s-top [data-act="speak"]')
+        page.wait_for_timeout(600)
+        ae = page.evaluate("(()=>{const a=__bio.audio;return {paused:a.paused,ct:a.currentTime,key:__bio.audioKey}})()")
+        check(ae["key"] == "xiaoxiao/l1-11" and ae["paused"] is False, "learn session speak plays l1-11")
+        page.click('.s-exit[data-act="back"]')
+        page.wait_for_timeout(150)
+        ax = page.evaluate("(()=>{const a=__bio.audio;return {paused:a.paused,ct:a.currentTime,key:__bio.audioKey}})()")
+        check(ax["paused"] is True and ax["ct"] == 0 and ax["key"] is None, "exit session stops audio: %s" % ax)
+        check(view_name(page) == 'lesson', "exit returns to lesson page")
+        page.click('[data-act="start-lesson"]')
+        page.wait_for_timeout(150)
+        check(page.locator(".s-phase").inner_text().startswith("新学 1 / 9"), "restart lesson session: 9 new cards left")
         finish_session(page, grades=lambda i: 2, shot_long="05b_lesson_recall.png")
         check("这一课学完啦" in page.locator(".done-title").inner_text(), "lesson done title")
         check(page.locator('[data-act="start-quiz-done"]').count() == 1, "done page shows quiz button when lesson unlocked")

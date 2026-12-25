@@ -120,7 +120,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang SC","H
     </ul>
   </div>
 
-  <div class="foot">生物八上 · 5 节课 v1.2 · 79 张知识卡 + 59 道小测题 + 16 张原文插图</div>
+  <div class="foot">生物八上 · 5 节课 v1.3 · 79 张知识卡 + 59 道小测题 + 16 张原文插图</div>
 </div></body></html>"""
 
 HTML = HTML.replace("__QR__", qr_b64)

@@ -618,6 +618,23 @@ function playCardAudio(id, voiceOverride){
     });
   }
 }
+function stopAudio(){
+  if (audioEl) {
+    try{ audioEl.onerror = null; audioEl.onended = null; }catch(e){}
+    try{ audioEl.pause(); }catch(e){}
+    try{ audioEl.currentTime = 0; }catch(e){}
+  }
+  try{ if (window.speechSynthesis) window.speechSynthesis.cancel(); }catch(e){}
+  audioKey = null;
+}
+var audioCtx = null;
+function stopAudioOnSwitch(){
+  // 页面 / 卡片 / 题目切换时停掉正在播放的朗读；同一张卡内「看一下答案」不打断
+  var ctx = (view && view.name ? view.name : '') + '|' + ((view && view.id) || '') + '|' + (view && view.img ? view.img : '') + '|' +
+    (session ? session.i : '') + '|' + (quiz ? quiz.i + ':' + quiz.stage : '');
+  if (audioCtx !== null && ctx !== audioCtx) stopAudio();
+  audioCtx = ctx;
+}
 
 /* ---------- toast ---------- */
 function toast(msg){
@@ -1326,7 +1343,7 @@ function renderSettings(){
       '<div><b>' + daysStudied + '</b><span>累计学习天数</span></div>' +
     '</div><div class="set-note">随堂小测已测：' + passed + ' / ' + LESSONS.length + ' 课 · 综合测验最高分：' + bestFinal + ' · 错题本：' + wrongCount() + ' 题</div></section>' +
     '<section class="set-card"><div class="set-title">清空学习记录</div>' + resetBox + '</section>' +
-    '<div class="about">生物八上 · 5 节课 v1.2 · ' + TOTAL + ' 张知识卡 + ' + ALLQ + ' 道小测题<br>学习记录只保存在这台设备上，不联网也能用基础功能</div>';
+    '<div class="about">生物八上 · 5 节课 v1.3 · ' + TOTAL + ' 张知识卡 + ' + ALLQ + ' 道小测题<br>学习记录只保存在这台设备上，不联网也能用基础功能</div>';
 }
 
 function renderZoom(imgKey, cap){
@@ -1352,6 +1369,7 @@ function render(keepScroll){
   else if (view.name === 'settings') html = renderSettings();
   else if (view.name === 'zoom') html = renderZoom(view.img, view.cap);
   else html = renderHome();
+  stopAudioOnSwitch();
   app.innerHTML = html;
   packUI();
   if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
@@ -1484,6 +1502,7 @@ window.__bio = {
   get audioKey(){ return audioKey; },
   get pack(){ return pack; },
   get PACK_URLS(){ return PACK_URLS; },
+  stopAudio: stopAudio,
   get voices(){ return VOICES; },
   get ITEM(){ return ITEM; },
   get LESSONS(){ return LESSONS; },

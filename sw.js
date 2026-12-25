@@ -1,4 +1,4 @@
-const CACHE = 'bio8a-app-c4c516aa6f';
+const CACHE = 'bio8a-app-36044ff9a5';
 const AUDIO_CACHE = 'bio8a-audio-v1';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 function fetchWithTimeout(req, ms) {

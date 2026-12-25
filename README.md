@@ -69,6 +69,12 @@
 - iPhone 静音键会影响网页音频，设置页有提示。
 - **改了卡片文字后要重新生成音频**：删掉 `audio/xiaoxiao/<id>.mp3` 等再跑 `python3 gen_audio.py`，或 `python3 gen_audio.py --force`；然后 `python3 build.py`。已缓存旧音频的浏览器需等缓存版本更新（或在设置页检查离线包）。
 
+## v1.3 切页停止朗读（2026-12-25）
+
+- 新增 `stopAudio()`：暂停 `<audio>`、`currentTime=0`、清空 `onerror/onended`、同时 `speechSynthesis.cancel()`、`audioKey=null`。
+- `render()` 开头调用 `stopAudioOnSwitch()`：用 `view.name | view.id | view.img | session.i | quiz.i:stage` 组成上下文键，键变化才停——所以「学会了，下一张」、巩固评分切下一张、退出学习/小测、返回、打开另一张卡、进设置/错题本/图片放大都会立即停；同一张卡内点「看一下答案」不打断朗读。
+- 测试新增：晓晓播放中 → next-learn 后 `paused=true, ct=0, key=None`；单卡详情读一遍 → 返回停止；学习中读一遍 → 退出停止。全 0 fail。
+
 ## 修改内容后重新发布
 
 ```bash
